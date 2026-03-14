@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: wavesim
+Version: 0.1.0
+Summary: 2D wave simulation package with multiple models, standard boundary conditions, and visualization.
+Author-email: Kevin <kevin@example.com>
+Project-URL: Homepage, https://example.com/wavesim
+Requires-Python: >=3.9
+Requires-Dist: numpy
+Requires-Dist: matplotlib
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wavesim"
+version = "0.1.0"
+description = "2D wave simulation package with multiple models, standard boundary conditions, and visualization."
+requires-python = ">=3.9"
+authors = [{ name = "Kevin", email = "kevin@example.com" }]
+dependencies = [
+  "numpy",
+  "matplotlib"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest"
+]
+
+[project.urls]
+Homepage = "https://example.com/wavesim"
