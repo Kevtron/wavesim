@@ -1,0 +1,3 @@
+[console_scripts]
+wavesim-desktop = wavesim.desktop_app:main
+wavesim-ui = wavesim.app:main

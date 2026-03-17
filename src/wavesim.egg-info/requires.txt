@@ -1,5 +1,15 @@
 numpy
 matplotlib
 
+[build]
+pyinstaller
+
+[desktop]
+PyQt6
+
 [dev]
 pytest
+
+[ui]
+gradio>=4.26
+imageio[ffmpeg]

@@ -2,19 +2,13 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import dataclass
-from typing import Callable, Dict
 
 import matplotlib
 import matplotlib.pyplot as plt
-import numpy as np
 from matplotlib.animation import FuncAnimation
 
-from .grid import BoundaryType, Grid, interior_view
-from .initial_conditions import get_initial_condition
-from .wave_equation import make_wave_state
-from .shallow_water import ShallowWaterState
-from .acoustic import AcousticState
+from .grid import interior_view
+from .runner import SimConfig, create_simulation
 
 
 def _parse_args() -> argparse.Namespace:
@@ -82,143 +76,6 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _boundary_type_from_string(name: str) -> BoundaryType:
-    mapping = {
-        "dirichlet": BoundaryType.DIRICHLET,
-        "neumann": BoundaryType.NEUMANN,
-        "periodic": BoundaryType.PERIODIC,
-        "sponge": BoundaryType.SPONGE,
-        "mur": BoundaryType.MUR,
-    }
-    key = name.lower()
-    if key not in mapping:
-        raise ValueError(f"Unknown boundary condition: {name}")
-    return mapping[key]
-
-
-def _setup_wave_simulation(args: argparse.Namespace):
-    dx = args.lx / args.nx
-    dy = args.ly / args.ny
-    bc_type = _boundary_type_from_string(args.bc)
-
-    grid = Grid(
-        nx=args.nx,
-        ny=args.ny,
-        dx=dx,
-        dy=dy,
-        c=args.c,
-        bc_left=bc_type,
-        bc_right=bc_type,
-        bc_bottom=bc_type,
-        bc_top=bc_type,
-    )
-
-    ic = get_initial_condition(args.ic, grid)
-    state = make_wave_state(grid, ic.u, ic.u_prev, dt=args.dt)
-
-    sponge_mask = None
-    if bc_type == BoundaryType.SPONGE:
-        sponge_mask = grid.create_sponge_mask()
-
-    output_dir = args.output_dir or None
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-
-    return grid, state, sponge_mask, output_dir
-
-
-def _setup_shallow_simulation(args: argparse.Namespace):
-    dx = args.lx / args.nx
-    dy = args.ly / args.ny
-    bc_type = _boundary_type_from_string(args.bc)
-
-    grid = Grid(
-        nx=args.nx,
-        ny=args.ny,
-        dx=dx,
-        dy=dy,
-        c=args.c,
-        bc_left=bc_type,
-        bc_right=bc_type,
-        bc_bottom=bc_type,
-        bc_top=bc_type,
-    )
-
-    # Use IC displacement as eta, zero velocities.
-    ic = get_initial_condition(args.ic, grid)
-    eta = ic.u.copy()
-    u = grid.create_field()
-    v = grid.create_field()
-    state = ShallowWaterState(
-        grid=grid,
-        dt=args.dt,
-        g=9.81,
-        H=1.0,
-        eta=eta,
-        u=u,
-        v=v,
-    )
-
-    sponge_mask = None
-    if bc_type == BoundaryType.SPONGE:
-        sponge_mask = grid.create_sponge_mask()
-
-    output_dir = args.output_dir or None
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-
-    return grid, state, sponge_mask, output_dir
-
-
-def _setup_acoustic_simulation(args: argparse.Namespace):
-    dx = args.lx / args.nx
-    dy = args.ly / args.ny
-    bc_type = _boundary_type_from_string(args.bc)
-
-    grid = Grid(
-        nx=args.nx,
-        ny=args.ny,
-        dx=dx,
-        dy=dy,
-        c=args.c,
-        bc_left=bc_type,
-        bc_right=bc_type,
-        bc_bottom=bc_type,
-        bc_top=bc_type,
-    )
-
-    ic = get_initial_condition(args.ic, grid)
-    p = ic.u.copy()
-    vx = grid.create_field()
-    vy = grid.create_field()
-    state = AcousticState(
-        grid=grid,
-        dt=args.dt,
-        c=args.c,
-        rho=1.0,
-        p=p,
-        vx=vx,
-        vy=vy,
-    )
-
-    sponge_mask = None
-    if bc_type == BoundaryType.SPONGE:
-        sponge_mask = grid.create_sponge_mask()
-
-    output_dir = args.output_dir or None
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-
-    return grid, state, sponge_mask, output_dir
-
-
-def _apply_sponge_if_needed(state, sponge_mask: np.ndarray | None) -> None:
-    if sponge_mask is None:
-        return
-    interior = interior_view(state.u)
-    interior *= sponge_mask
-
-
 def _save_frame_if_needed(output_dir: str | None, frame_index: int, fig: matplotlib.figure.Figure) -> None:
     if not output_dir:
         return
@@ -233,28 +90,32 @@ def main() -> None:
     if args.no_display:
         matplotlib.use("Agg")  # type: ignore[call-arg]
 
-    if args.model == "wave":
-        grid, state, sponge_mask, output_dir = _setup_wave_simulation(args)
-        get_field = lambda: state.u
-    elif args.model == "shallow":
-        grid, state, sponge_mask, output_dir = _setup_shallow_simulation(args)
-        get_field = lambda: state.eta
-    elif args.model == "acoustic":
-        grid, state, sponge_mask, output_dir = _setup_acoustic_simulation(args)
-        get_field = lambda: state.p
-    else:
-        raise ValueError(f"Unknown model: {args.model}")
+    config = SimConfig(
+        model=args.model,
+        bc=args.bc,
+        nx=args.nx,
+        ny=args.ny,
+        lx=args.lx,
+        ly=args.ly,
+        c=args.c,
+        dt=args.dt,
+        ic=args.ic,
+    )
+    sim = create_simulation(config)
+    output_dir = args.output_dir or None
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
 
     fig, ax = plt.subplots()
     ax.set_xlabel("x")
     ax.set_ylabel("y")
     ax.set_title(f"2D wave ({args.model})")
 
-    interior = interior_view(get_field())
+    interior = interior_view(sim.get_display_field())
     im = ax.imshow(
         interior,
         origin="lower",
-        extent=[0.0, args.lx, 0.0, args.ly],
+        extent=[0.0, sim.lx, 0.0, sim.ly],
         cmap="RdBu_r",
         interpolation="bilinear",
         vmin=-1.0,
@@ -267,23 +128,19 @@ def main() -> None:
             return
         # Convert click (x,y) to nearest cell index.
         x, y = event.xdata, event.ydata
-        j = int(x / args.lx * grid.nx)
-        i = int(y / args.ly * grid.ny)
-        i = max(0, min(grid.ny - 1, i))
-        j = max(0, min(grid.nx - 1, j))
-        field = get_field()
+        j = int(x / sim.lx * sim.grid.nx)
+        i = int(y / sim.ly * sim.grid.ny)
+        i = max(0, min(sim.grid.ny - 1, i))
+        j = max(0, min(sim.grid.nx - 1, j))
+        field = sim.get_display_field()
         interior_view(field)[i, j] += 0.5
 
     if not args.no_display:
-        cid = fig.canvas.mpl_connect("button_press_event", onclick)
-    else:
-        cid = None
+        fig.canvas.mpl_connect("button_press_event", onclick)
 
     def update(frame_idx: int):
-        state.step()
-        if hasattr(state, "u"):
-            _apply_sponge_if_needed(state, sponge_mask)
-        interior = interior_view(get_field())
+        sim.step()
+        interior = interior_view(sim.get_display_field())
         im.set_data(interior)
         _save_frame_if_needed(output_dir, frame_idx, fig)
         return (im,)

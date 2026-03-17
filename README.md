@@ -12,6 +12,28 @@ pip install -e .
 
 This will install `wavesim` in editable mode along with its dependencies (`numpy`, `matplotlib`).
 
+For the web UI, install with the optional `ui` extras:
+
+```bash
+pip install -e ".[ui]"
+```
+
+## Web UI
+
+Run the web server and open the interface in your browser:
+
+```bash
+wavesim-ui
+```
+
+Or:
+
+```bash
+python -m wavesim.app
+```
+
+The UI lets you select the model, boundary conditions, dimensions (nx, ny, lx, ly), wave speed, time step, initial condition (with adjustable parameters), and run the simulation. Output is shown as a video (MP4 or GIF).
+
 ## Usage
 
 After installation you can run simulations via the module entry point:
